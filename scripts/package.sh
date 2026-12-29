@@ -17,7 +17,8 @@ cp "$FF/COPYING.LGPLv2.1" $P/licenses/FFmpeg-LGPL-2.1.txt
 cp "$FF/LICENSE.md" $P/licenses/FFmpeg-LICENSE.txt
 cat > $P/licenses/README.txt <<T
 Clip+ uses FFmpeg 8.1.4 (https://ffmpeg.org), unmodified, under the GNU LGPL 2.1 or later.
-FFmpeg's source is attached to the same GitHub release as this download. The build options are in
+FFmpeg's source is next to this download, on the download branch of
+https://github.com/dribly1/clipplus. The build options are in
 scripts/build-ffmpeg.sh in the Clip+ source, which you can use to relink Clip+ with a changed FFmpeg.
 
 Rust libraries and fonts keep their own licenses, collected in rust-libraries.txt.

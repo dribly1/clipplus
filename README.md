@@ -7,8 +7,8 @@ saves it when you press F9.
 > welcome.
 
 ## Install
-1. Download `ClipPlus-0.1.0.zip` from [Releases](../../releases/latest), unzip it anywhere and run
-   `clipplus.exe`. It isn't signed, so Windows may warn you: choose **More info**, then
+1. Download [ClipPlus-0.1.0.zip](https://github.com/dribly1/clipplus/raw/download/ClipPlus-0.1.0.zip),
+   unzip it anywhere and run `clipplus.exe`. It isn't signed, so Windows may warn you: choose **More info**, then
    **Run anyway**.
 2. Play. The square in the settings window turns green when it's recording.
 3. Press **F9** to save. Clips go to `Videos\Clip+`.
@@ -27,7 +27,8 @@ Closing the settings window keeps Clip+ running in the tray. Right-click the tra
 ## Build (Linux cross-compile)
 `scripts/build-ffmpeg.sh`, then `cargo build --release`. Tests: `cargo test --no-run`, run the test
 exe with `scripts/winerun.sh`; `scripts/check_clip.py` measures a self-test clip and
-`scripts/mux_test.sh` checks the MP4 writer. `scripts/package.sh` makes the release download.
+`scripts/mux_test.sh` checks the MP4 writer. `scripts/package.sh` makes the download, which
+lives on the `download` branch.
 
 Needs the Rust target `x86_64-pc-windows-gnu`, mingw-w64, nasm, make, git and pkg-config; Wine,
 ffmpeg and Python with NumPy for the tests.
