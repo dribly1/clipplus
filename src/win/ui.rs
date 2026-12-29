@@ -170,6 +170,7 @@ impl eframe::App for Ui {
 
                     ui.label("Other");
                     ui.vertical(|ui| {
+                        ui.checkbox(&mut c.cursor, "Show the mouse cursor in clips");
                         ui.checkbox(&mut c.sound, "Play a sound when a clip is saved");
                         ui.checkbox(&mut c.autostart, "Start Clip+ with Windows");
                     });

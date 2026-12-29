@@ -1,6 +1,8 @@
 //! D3D11 device, the small pool of captured frames, and RGB -> NV12 drawing.
 use crate::av::{Encoder, Vendor};
+use super::pointer::{self, Pointer};
 use crate::pacer::{Pacer, SLOTS};
+use std::time::{Duration, Instant};
 use windows::core::{s, Interface, Result, PCSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
@@ -15,7 +17,17 @@ pub type Err = Box<dyn std::error::Error + Send + Sync>;
 struct Slot {
     tex: ID3D11Texture2D,
     srv: ID3D11ShaderResourceView,
+    rtv: ID3D11RenderTargetView,
     size: (u32, u32),
+}
+
+struct Cursor {
+    id: isize,
+    read_at: Instant,
+    size: (u32, u32),
+    hot: (i32, i32),
+    /// (picture, how to blend it)
+    layers: Vec<(ID3D11ShaderResourceView, ID3D11BlendState)>,
 }
 
 struct Scaled {
@@ -39,6 +51,10 @@ pub struct Gpu {
     ps_y: ID3D11PixelShader,
     ps_uv: ID3D11PixelShader,
     ps_scale: ID3D11PixelShader,
+    ps_cursor: ID3D11PixelShader,
+    over: ID3D11BlendState,
+    flip: ID3D11BlendState,
+    cursor: Option<Cursor>,
     cb: ID3D11Buffer,
     slots: [Option<Slot>; SLOTS],
     scaled: Option<Scaled>,
@@ -126,7 +142,25 @@ impl Gpu {
                 device.CreatePixelShader(&compile(entry, s!("ps_5_0"))?, None, Some(&mut p))?;
                 Ok(p.unwrap())
             };
-            let (ps_y, ps_uv, ps_scale) = (ps(s!("ps_y"))?, ps(s!("ps_uv"))?, ps(s!("ps_scale"))?);
+            let (ps_y, ps_uv, ps_scale, ps_cursor) = (ps(s!("ps_y"))?, ps(s!("ps_uv"))?, ps(s!("ps_scale"))?, ps(s!("ps_cursor"))?);
+            let blend = |src, dst| -> Result<ID3D11BlendState> {
+                let mut d = D3D11_BLEND_DESC::default();
+                d.RenderTarget[0] = D3D11_RENDER_TARGET_BLEND_DESC {
+                    BlendEnable: true.into(),
+                    SrcBlend: src,
+                    DestBlend: dst,
+                    BlendOp: D3D11_BLEND_OP_ADD,
+                    SrcBlendAlpha: D3D11_BLEND_ZERO,
+                    DestBlendAlpha: D3D11_BLEND_ONE,
+                    BlendOpAlpha: D3D11_BLEND_OP_ADD,
+                    RenderTargetWriteMask: 7,
+                };
+                let mut b = None;
+                device.CreateBlendState(&d, Some(&mut b))?;
+                Ok(b.unwrap())
+            };
+            let over = blend(D3D11_BLEND_ONE, D3D11_BLEND_INV_SRC_ALPHA)?;
+            let flip = blend(D3D11_BLEND_INV_DEST_COLOR, D3D11_BLEND_INV_SRC_COLOR)?;
             let mut cb = None;
             device.CreateBuffer(
                 &D3D11_BUFFER_DESC { ByteWidth: 16, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() },
@@ -134,7 +168,7 @@ impl Gpu {
                 Some(&mut cb),
             )?;
             Ok(Gpu {
-                vs: vs.unwrap(), ps_y, ps_uv, ps_scale, cb: cb.unwrap(), device, ctx, vendor, name,
+                vs: vs.unwrap(), ps_y, ps_uv, ps_scale, ps_cursor, over, flip, cursor: None, cb: cb.unwrap(), device, ctx, vendor, name,
                 slots: Default::default(), scaled: None, readback: None, pacer: None, src_size: (0, 0), first_ts: None,
             })
         }
@@ -165,17 +199,56 @@ impl Gpu {
     }
 
     /// Take a frame from the game. `origin` and `size` select the part without title bar and borders.
-    pub fn offer(&mut self, tex: &ID3D11Texture2D, origin: (u32, u32), size: (u32, u32), ts: i64) -> Result<()> {
+    pub fn offer(&mut self, tex: &ID3D11Texture2D, origin: (u32, u32), size: (u32, u32), ts: i64, pointer: Option<Pointer>) -> Result<()> {
         self.src_size = size;
         self.first_ts.get_or_insert(ts);
         let Some(i) = self.pacer.as_mut().and_then(|p| p.offer(ts)) else { return Ok(()) };
         if self.slots[i].as_ref().map(|s| s.size) != Some(size) {
-            let bind = D3D11_BIND_SHADER_RESOURCE.0 as u32;
+            let bind = (D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0) as u32;
             let tex = self.texture(size, DXGI_FORMAT_B8G8R8A8_UNORM, bind, false)?;
-            self.slots[i] = Some(Slot { srv: self.srv(&tex)?, tex, size });
+            self.slots[i] = Some(Slot { srv: self.srv(&tex)?, rtv: self.rtv(&tex, DXGI_FORMAT_B8G8R8A8_UNORM, None)?, tex, size });
         }
         let b = D3D11_BOX { left: origin.0, top: origin.1, front: 0, right: origin.0 + size.0, bottom: origin.1 + size.1, back: 1 };
         unsafe { self.ctx.CopySubresourceRegion(&self.slots[i].as_ref().unwrap().tex, 0, 0, 0, 0, tex, 0, Some(&b)) };
+        if let Some(p) = pointer {
+            self.draw_cursor(i, p)?;
+        }
+        Ok(())
+    }
+
+    /// Draw the cursor onto slot `i`, so it stays in step with the frame it belongs to.
+    fn draw_cursor(&mut self, i: usize, p: Pointer) -> Result<()> {
+        // Handles get reused for new pictures, so look again now and then.
+        if !self.cursor.as_ref().is_some_and(|c| c.id == p.id && c.read_at.elapsed() < Duration::from_secs(1)) {
+            let Some(img) = pointer::image(p.id) else { return Ok(()) };
+            let mut layers = vec![(self.srv(&self.upload(&img.normal, img.size)?)?, self.over.clone())];
+            if let Some(v) = &img.invert {
+                layers.push((self.srv(&self.upload(v, img.size)?)?, self.flip.clone()));
+            }
+            self.cursor = Some(Cursor { id: p.id, read_at: Instant::now(), size: img.size, hot: img.hot, layers });
+        }
+        let (Some(cur), Some(slot)) = (&self.cursor, &self.slots[i]) else { return Ok(()) };
+        let at = ((p.at.0 - cur.hot.0) as f32, (p.at.1 - cur.hot.1) as f32);
+        let size = (cur.size.0 as f32, cur.size.1 as f32);
+        unsafe {
+            let c = &self.ctx;
+            let k = [size.0, size.1, at.0, at.1];
+            c.UpdateSubresource(&self.cb, 0, None, k.as_ptr() as _, 0, 0);
+            c.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            c.VSSetShader(&self.vs, None);
+            c.PSSetShader(&self.ps_cursor, None);
+            c.PSSetConstantBuffers(0, Some(&[Some(self.cb.clone())]));
+            c.RSSetViewports(Some(&[D3D11_VIEWPORT { TopLeftX: at.0, TopLeftY: at.1, Width: size.0, Height: size.1, MinDepth: 0.0, MaxDepth: 1.0 }]));
+            c.OMSetRenderTargets(Some(&[Some(slot.rtv.clone())]), None);
+            for (srv, blend) in &cur.layers {
+                c.OMSetBlendState(blend, None, u32::MAX);
+                c.PSSetShaderResources(0, Some(&[Some(srv.clone())]));
+                c.Draw(3, 0);
+            }
+            c.OMSetBlendState(None, None, u32::MAX);
+            c.PSSetShaderResources(0, Some(&[None]));
+            c.OMSetRenderTargets(None, None);
+        }
         Ok(())
     }
 
@@ -277,7 +350,7 @@ impl Gpu {
         self.slots = Default::default();
     }
 
-    /// Upload a BGRA image (simulated game only).
+    /// Upload a BGRA image.
     pub fn upload(&self, bgra: &[u8], size: (u32, u32)) -> Result<ID3D11Texture2D> {
         let t = self.texture(size, DXGI_FORMAT_B8G8R8A8_UNORM, D3D11_BIND_SHADER_RESOURCE.0 as u32, false)?;
         unsafe { self.ctx.UpdateSubresource(&t, 0, None, bgra.as_ptr() as _, size.0 * 4, 0) };

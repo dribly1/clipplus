@@ -52,7 +52,7 @@ impl Session {
         let monitor = game.map(|g| unsafe { MonitorFromWindow(g.handle(), MONITOR_DEFAULTTONEAREST) });
         let gpu = Arc::new(Mutex::new(Gpu::new(monitor)?));
         crate::log(&format!("graphics: {}", gpu.lock().unwrap().name));
-        let capture = game.map(|g| Capture::start(gpu.clone(), g)).transpose()?;
+        let capture = game.map(|g| Capture::start(gpu.clone(), g, cfg.cursor)).transpose()?;
         let keep = cfg.seconds + 10;
         let audio = game.and_then(|g| match cfg.audio {
             AudioSource::Game => Some(Source::Process(g.pid)),

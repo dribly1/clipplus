@@ -7,7 +7,7 @@ saves it when you press F9.
 > welcome.
 
 ## Install
-1. Download [ClipPlus-0.1.0.zip](https://github.com/dribly1/clipplus/raw/download/ClipPlus-0.1.0.zip),
+1. Download [ClipPlus.zip](https://github.com/dribly1/clipplus/raw/download/ClipPlus.zip),
    unzip it anywhere and run `clipplus.exe`. It isn't signed, so Windows may warn you: choose **More info**, then
    **Run anyway**.
 2. Play. The square in the settings window turns green when it's recording.
@@ -16,6 +16,8 @@ saves it when you press F9.
 Closing the settings window keeps Clip+ running in the tray. Right-click the tray icon to quit.
 
 ## Good to know
+- The mouse cursor shows in clips whenever the game shows it (menus, inventory). You can turn that
+  off in the settings. If your cursor disappears while Clip+ runs, use borderless fullscreen.
 - If a clip won't open in the Windows player, that player lacks HEVC support. Use VLC, or pick
   H.264 under Format.
 - For the smoothest clips use borderless fullscreen, and cap the game's fps a little below what your

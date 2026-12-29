@@ -25,6 +25,8 @@ pub struct Config {
     pub height: u32,
     pub audio: AudioSource,
     pub mic: bool,
+    /// Show the mouse cursor in clips.
+    pub cursor: bool,
     pub folder: PathBuf,
     pub sound: bool,
     pub autostart: bool,
@@ -44,6 +46,7 @@ impl Default for Config {
             height: 0,
             audio: AudioSource::Game,
             mic: false,
+            cursor: true,
             folder: home.join("Videos").join("Clip+"),
             sound: true,
             autostart: false,

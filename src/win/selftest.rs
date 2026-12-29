@@ -52,6 +52,7 @@ pub fn run(args: &[String]) -> i32 {
     let ring = Arc::new(Mutex::new(AudioRing::new(secs + 10)));
     s.test_audio = Some(ring.clone());
 
+    let cursor = super::pointer::test_cursor();
     let sleeper = Sleeper::new();
     // Random phase, so repeated runs cover every alignment between game and recording.
     let t0 = now() + (now() / 10_000 * 7919) % 200_000;
@@ -72,10 +73,12 @@ pub fn run(args: &[String]) -> i32 {
         sleeper.until(ts);
         if now() - ts < 40_000_000 / 100 {
             paint(&mut img, n, (ts - t0) as f64 / 1e7);
+            // The cursor moves with the frame number, so the check can tell if it lags behind.
+            let pointer = super::pointer::Pointer { id: cursor, at: (170 + (n % 64) as i32, 570) };
             let g = s.gpu.lock().unwrap();
             let tex = g.upload(&img, (W as u32, H as u32));
             drop(g);
-            if let Err(e) = tex.and_then(|t| s.gpu.lock().unwrap().offer(&t, (0, 0), (W as u32, H as u32), ts)) {
+            if let Err(e) = tex.and_then(|t| s.gpu.lock().unwrap().offer(&t, (0, 0), (W as u32, H as u32), ts, Some(pointer))) {
                 log(&format!("selftest: {e}"));
                 return 1;
             }

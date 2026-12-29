@@ -30,6 +30,11 @@ float cubic(float x) { // Catmull-Rom: sharp without heavy ringing
     return x < 1 ? (1.5 * x - 2.5) * x * x + 1 : x < 2 ? ((-0.5 * x + 2.5) * x - 4) * x + 2 : 0;
 }
 
+// The cursor, drawn 1:1. dstSize holds its top-left corner here.
+float4 ps_cursor(float4 pos : SV_Position) : SV_Target {
+    return src.Load(int3(int2(floor(pos.xy)) - int2(dstSize), 0));
+}
+
 float4 ps_scale(float4 pos : SV_Position) : SV_Target {
     float2 step = srcSize / dstSize;
     float2 s = max(step, 1);              // widen the filter when shrinking, so nothing shimmers

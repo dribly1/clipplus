@@ -2,6 +2,7 @@ pub mod app;
 pub mod audio;
 pub mod capture;
 pub mod gpu;
+pub mod pointer;
 pub mod selftest;
 pub mod session;
 pub mod ui;

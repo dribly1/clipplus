@@ -22,6 +22,14 @@ print(f"pacing: {len(nums)} frames, repeated={rep}, uneven steps={bad}, step mea
 P = [[255,0,0],[0,255,0],[0,0,255],[255,255,255],[128,128,128],[0,0,0],[90,140,60],[120,85,60]]
 err = max(abs(at(80 + 160 * i, 640).mean(axis=0) - p).max() for i, p in enumerate(P))
 print(f"colour: worst channel error {err:.1f} of 255")
+cur = f if s == 1 else None
+if cur is not None:
+    worst = 0
+    for i, n in enumerate(nums):
+        x = 170 + n % 64
+        for dx, dy, c in [(8, 8, [0,0,0]), (24, 8, [255]*3), (8, 24, [0,255,0]), (24, 24, [255,0,255])]:
+            worst = max(worst, abs(f[i, 570+dy-3:570+dy+3, x+dx-3:x+dx+3].mean(axis=(0, 1)) - c).max())
+    print(f"cursor: worst error {worst:.1f} of 255 across all frames (black, white, see-through, inverted)")
 a = np.frombuffer(subprocess.check_output(["ffmpeg", "-v", "error", "-i", path, "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "f32le", "-"]), np.float32)
 lit = at(100, 150).mean(axis=1) > 128
 flashes = (np.flatnonzero(lit[1:] & ~lit[:-1]) + 1) / fps

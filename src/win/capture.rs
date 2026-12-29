@@ -133,7 +133,7 @@ pub struct Capture {
 }
 
 impl Capture {
-    pub fn start(gpu: Arc<Mutex<Gpu>>, game: GameWindow) -> Result<Self, Err> {
+    pub fn start(gpu: Arc<Mutex<Gpu>>, game: GameWindow, show_cursor: bool) -> Result<Self, Err> {
         if !GraphicsCaptureSession::IsSupported().unwrap_or(false) {
             return Err("this version of Windows can't capture windows (needs Windows 10 1903 or newer)".into());
         }
@@ -151,6 +151,11 @@ impl Capture {
             let _ = session.SetIsBorderRequired(false);
             // The default can cap capture near 60 fps, and values under 1 ms misbehave.
             let _ = session.SetMinUpdateInterval(TimeSpan { Duration: 10_000 });
+
+            // Keep Windows' hands off the cursor; see pointer.rs. Before Windows 10 2004 this can't be
+            // turned off, and then Windows' own cursor is the one in the clip.
+            let ours = session.SetIsCursorCaptureEnabled(false).is_ok();
+            crate::log(if ours { "cursor: drawn by Clip+" } else { "cursor: drawn by Windows" });
 
             let hwnd = game.hwnd;
             let device = AnyThread(device);
@@ -173,7 +178,8 @@ impl Capture {
                         break;
                     }
                     if let Some((l, t, w, h)) = client_box(HWND(hwnd as _), (d.Width, d.Height)) {
-                        gpu.lock().unwrap().offer(&tex, (l, t), (w, h), ts)?;
+                        let pointer = (ours && show_cursor).then(|| super::pointer::sample(HWND(hwnd as _))).flatten();
+                        gpu.lock().unwrap().offer(&tex, (l, t), (w, h), ts, pointer)?;
                     }
                     let _ = frame.Close();
                 }
