@@ -3,12 +3,13 @@
 Instant replay for Minecraft on Windows 10/11. It keeps the last stretch of gameplay in memory and
 saves it when you press F9.
 
-> **Early version.** Tested with a simulated game under Wine, not yet with real Minecraft or a
-> hardware video encoder. Reports are welcome.
+> **Early version.** Tested with a simulated game, and tried on one Windows PC so far. Reports are
+> welcome.
 
 ## Install
-1. Build `clipplus.exe` (see below) and run it. It isn't signed, so Windows may warn you: choose
-   **More info**, then **Run anyway**.
+1. Download `ClipPlus-0.1.0.zip` from [Releases](../../releases/latest), unzip it anywhere and run
+   `clipplus.exe`. It isn't signed, so Windows may warn you: choose **More info**, then
+   **Run anyway**.
 2. Play. The square in the settings window turns green when it's recording.
 3. Press **F9** to save. Clips go to `Videos\Clip+`.
 
@@ -26,7 +27,7 @@ Closing the settings window keeps Clip+ running in the tray. Right-click the tra
 ## Build (Linux cross-compile)
 `scripts/build-ffmpeg.sh`, then `cargo build --release`. Tests: `cargo test --no-run`, run the test
 exe with `scripts/winerun.sh`; `scripts/check_clip.py` measures a self-test clip and
-`scripts/mux_test.sh` checks the MP4 writer.
+`scripts/mux_test.sh` checks the MP4 writer. `scripts/package.sh` makes the release download.
 
 Needs the Rust target `x86_64-pc-windows-gnu`, mingw-w64, nasm, make, git and pkg-config; Wine,
 ffmpeg and Python with NumPy for the tests.
